@@ -1,6 +1,29 @@
 import type { InferenceCreate, InferenceDefinition, ExplicitContext } from './decision';
 import { assert } from './errors';
 import { deploymentBinding } from './decision';
+import type { CanonicalLookup } from './crypto';
+
+/** A constrained decoder can emit fields in schema order. Keep this exact
+ * subtree in both the request fingerprint and the prepared chat body, without
+ * changing canonical ordering for the rest of the request.
+ * See docs/features/decisions/implementation.md#provider-routing. */
+export function chatSchemaLookup(
+  input: unknown,
+  definition?: InferenceCreate['definition'],
+): CanonicalLookup | undefined {
+  // A saved definition is unresolved at fingerprint time. Keep the exact
+  // schema in that case so replay never conflates distinct provider requests.
+  if (definition && 'question' in definition && definition.question.kind !== 'provider') return;
+  if (!input || typeof input !== 'object' || !('response_format' in input)) return;
+  const format = input.response_format;
+  if (!format || typeof format !== 'object' || !('type' in format) || format.type !== 'json_schema') return;
+  if (!('json_schema' in format)) return;
+  const descriptor = format.json_schema;
+  if (!descriptor || typeof descriptor !== 'object' || !('schema' in descriptor)) return;
+  const schema = descriptor.schema;
+  if (schema && typeof schema === 'object')
+    return (value) => (value === schema ? JSON.stringify(schema) : undefined);
+}
 
 type PreparedInput = InferenceCreate & {
   definition: NonNullable<InferenceCreate['definition']>;

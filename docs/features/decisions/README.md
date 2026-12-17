@@ -118,6 +118,8 @@ The ordinary response is HTTP 200 with a finalized `result`, including failed/ca
 
 Keep the same idempotency key and exact body after an uncertain submission response; a changed body, including a changed `stream` flag, conflicts. A deliberate new inference uses a new identity.
 
+For native chat requests with `response_format.type: "json_schema"`, Macrofold preserves the order of fields inside `input.response_format.json_schema.schema`. A provider may use that order during generation. Retain it on retries. Reordering the schema with the same key returns HTTP 409 without a second provider call.
+
 Python, Go, Rust, and Java expose the same operations through their generated resources; use the [method reference](../api/sdks/reference.md). REST uses `POST /v1/inferences` with `Idempotency-Key`. The customer MCP exposes `createInference` with the same server-side requirements. The CLI can inspect, attach to, and cancel the returned run; plain attachment prints the decision receipt.
 
 ## Immediate delivery and recovery
@@ -332,7 +334,7 @@ Decision 1 uses the same alpha Decisions endpoint and price/fallback controls as
 
 ### Request bounds and billing
 
-Maximum defaults: 256 KiB inline input, 2 MiB context, 64 evidence items. Operators can lower these bounds. Schemas are limited to 32 KiB, 128 nodes and eight levels, using a finite JSON Schema subset: ordinary types/properties/items, required/additionalProperties, enums/constants, scalar and collection bounds, title/description. Remote references, regexes, and combinatorial alternatives are rejected. Inputs and outputs are never coerced, defaulted, or silently truncated.
+Maximum defaults: 256 KiB inline input, 2 MiB context, 64 evidence items. Operators can lower these bounds. Typed decision schemas are limited to 32 KiB, 128 nodes and eight levels, using a finite JSON Schema subset: ordinary types/properties/items, required/additionalProperties, enums/constants, scalar and collection bounds, title/description. Remote references, regexes, and combinatorial alternatives are rejected for typed definitions. Provider-native chat schemas instead follow the selected endpoint's supported keywords. Inputs and outputs are never coerced, defaulted, or silently truncated.
 
 The provider enforces its actual model context window. Macrofold does not treat serialized UTF-8 bytes as tokens or reject requests against a fixed token window. It still uses a conservative input bound to authorize spending before each call; an insufficient spending ceiling can therefore stop a request even when its context fits. Actual reported tokens determine settled usage. Responses are bounded to 512 KiB. See the API schemas for numeric call/time/token maxima.
 

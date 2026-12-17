@@ -320,6 +320,90 @@ it.each(['missing', 'expired', 'failed'] as const)(
   },
 );
 
+it('preserves strict chat schema order on the wire and in the inference replay identity', async () => {
+  const { p, key } = await fixtureAccount('Ordered output schema');
+  const client = new Macrofold({
+    apiKey: key,
+    baseURL: config.origin,
+    retries: 0,
+    fetch: async (url, init) => handleApi(new Request(url, init)),
+  });
+  await transaction(p.organizationId, (tx) => credit(tx, p.organizationId, 1000000n, `catalog:${id()}`));
+  await refreshModelCatalog(async () => routed(), ['openrouter']);
+  Object.assign(config, { execution: 'docker', orchestration: 'poller', allowPaid: true });
+  vi.stubEnv('OPENROUTER_API_KEY', 'fixture-only');
+  const model = routed()[0].id;
+  const inference = vi.fn<typeof fetch>(async () =>
+    Response.json({
+      model,
+      choices: [
+        { index: 0, message: { role: 'assistant', content: '{"tickets":[]}' }, finish_reason: 'stop' },
+      ],
+      usage: { prompt_tokens: 100, completion_tokens: 10 },
+    }),
+  );
+  vi.stubGlobal('fetch', inference);
+
+  const change = {
+    type: 'object',
+    properties: {
+      mode: { type: 'string' },
+      kind: { type: 'string', const: 'known' },
+      code: { type: 'string' },
+    },
+    required: ['mode', 'kind', 'code'],
+    additionalProperties: false,
+  };
+  const known = {
+    type: 'object',
+    properties: { ticketId: { type: 'string' }, requiresReview: { type: 'boolean' }, change },
+    required: ['ticketId', 'requiresReview', 'change'],
+    additionalProperties: false,
+  };
+  const other = {
+    type: 'object',
+    properties: { label: { type: 'string' }, kind: { type: 'string', const: 'other' } },
+    required: ['label', 'kind'],
+    additionalProperties: false,
+  };
+  const schema = {
+    type: 'object',
+    properties: { tickets: { type: 'array', items: { anyOf: [known, other] } } },
+    required: ['tickets'],
+    additionalProperties: false,
+  };
+  const response_format = { type: 'json_schema', json_schema: { name: 'tickets', strict: true, schema } };
+  const messages = [{ role: 'user', content: 'List the tickets that need changes.' }];
+  const model_binding = { provider: 'openrouter', model, billing_mode: 'managed' } as const;
+  const limits = { max_cost_micro_usd: '20000', max_output_tokens: 128, timeout_seconds: 20 };
+  const options = { idempotencyKey: id() };
+  const request = { model_binding, input: { messages, response_format }, limits };
+  try {
+    const first = await client.inferences.create(request, options);
+    expect(first.status).toBe('succeeded');
+    const [url, init] = inference.mock.calls[0];
+    expect(String(url)).toBe('https://openrouter.ai/api/v1/chat/completions');
+    const wire = String(init?.body);
+    // Deep equality ignores object key order, which guides strict output generation.
+    expect(wire).toContain(`"schema":${JSON.stringify(schema)}`);
+    expect(JSON.parse(wire)).toMatchObject({ model, messages, response_format });
+    expect(first.result?.inference?.provider_request_digest).toBe(sha256(wire));
+
+    const reordered = { limits, input: { response_format, messages }, model_binding };
+    expect((await client.inferences.create(reordered, options)).run_id).toBe(first.run_id);
+    // Move just one nested property, keeping required and anyOf arrays unchanged.
+    const { mode, kind, code } = change.properties;
+    change.properties = { kind, mode, code };
+    await expect(client.inferences.create(request, options)).rejects.toMatchObject({
+      status: 409,
+      code: 'idempotency_conflict',
+    });
+    expect(inference).toHaveBeenCalledOnce();
+  } finally {
+    await retireFixtureRuns(p.organizationId);
+  }
+});
+
 it('keeps the cached Haiku tier isolated from caller projections', async () => {
   config.execution = 'docker';
   await refreshModelCatalog(async () => [haiku], ['openrouter']);

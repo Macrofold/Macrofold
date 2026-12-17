@@ -1,4 +1,4 @@
-import { canonical } from './crypto';
+import { canonical, type CanonicalLookup } from './crypto';
 
 /** Trusted internal encoding bound to the exact immutable value it represents. */
 export type EncodedJson<T> = Readonly<{ value: T; json: string; bytes: number }>;
@@ -11,8 +11,8 @@ export interface JsonPreparation {
   dispose(): void;
 }
 
-export function encodeJson<T>(value: T): EncodedJson<T> {
-  const json = canonical(value);
+export function encodeJson<T>(value: T, lookup?: CanonicalLookup): EncodedJson<T> {
+  const json = canonical(value, lookup);
   return { value, json, bytes: Buffer.byteLength(json) };
 }
 

@@ -27,6 +27,8 @@ import {
   initializeHttpValidation,
 } from './http-contract';
 import { initializeContextValidation } from './explicit-context';
+import { chatSchemaLookup } from './inference-input';
+import type { InferenceCreate } from './decision';
 import { handlers, preparations } from './api-handlers';
 import { getRunSummary } from './runs';
 import { streamEvents } from './events';
@@ -288,12 +290,9 @@ async function handleApiRequest(
     }
     validateBody(matched.operation, body, binary);
     stopBodyValidation();
-    const directStream =
-      matched.operation.operationId === 'createInference' &&
-      !!body &&
-      typeof body === 'object' &&
-      'stream' in body &&
-      body.stream === true;
+    // validateBody checked the operation's OpenAPI schema above.
+    const inference = operationId === 'createInference' ? (body as InferenceCreate) : undefined;
+    const directStream = inference?.stream === true;
     if (directStream) {
       requireScopes(p, ['runs:read']);
       assert(
@@ -315,9 +314,10 @@ async function handleApiRequest(
     const advisory = matched.operation.operationId === 'resolveConnectionAccess';
     const idempotencyKey = advisory ? '' : request.headers.get('idempotency-key') || '';
     const stopFingerprint = startInferenceTiming('http.fingerprint', operationId === 'createInference');
+    const lookup = inference ? chatSchemaLookup(inference.input, inference.definition) : undefined;
     const fingerprint = idempotencyKey
       ? sha256(
-          `${request.method}\n${new URL(request.url).pathname}?${query.toString()}\n${request.headers.get('if-match') || ''}\n${binary ? sha256(bytes) : canonical(body)}`,
+          `${request.method}\n${new URL(request.url).pathname}?${query.toString()}\n${request.headers.get('if-match') || ''}\n${binary ? sha256(bytes) : canonical(body, lookup)}`,
         )
       : '';
     stopFingerprint();

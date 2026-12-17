@@ -1,5 +1,11 @@
 # Implementation status
 
+[Direct native chat](../features/decisions/implementation.md#provider-routing)
+preserves the order of response schema fields in the provider request and
+idempotency fingerprint. A local SDK and PostgreSQL fixture verifies the
+outgoing schema, request digest, replay and conflict without a second call.
+The fixture does not measure model quality.
+
 [Claude Haiku 5.5 chat inference](../features/execution/models.md#claude-haiku-55-through-openrouter)
 now uses the OpenRouter catalog with frozen prompt tiers and cache-write
 accounting. Public metadata and [local protocol and accounting checks](../engineering/testing/model-catalog.md#claude-haiku-55)

@@ -1,7 +1,8 @@
 import { transaction, transactionIdentity, queryGroup, type Tx } from '../../db';
 import type { QueryResult } from 'pg';
 import { id, sealJSON, sha256 } from './crypto';
-import { createJsonPreparation, type JsonPreparation } from './prepared-json';
+import { createJsonPreparation, encodeJson, type JsonPreparation } from './prepared-json';
+import { chatSchemaLookup } from './inference-input';
 import { assert } from './errors';
 import { inferenceProtocol } from './inference-protocol';
 import { boundedRequest } from './bounded-decisions';
@@ -142,7 +143,11 @@ function prepareInvocationBody(
   );
   // The same immutable JSON supplies size, encrypted evidence and digest;
   // large contexts should not be serialized separately for each boundary.
-  const encoded = preparation.remember(body);
+  const lookup =
+    configuration.execution_owner === 'request'
+      ? chatSchemaLookup(body, configuration.definition)
+      : undefined;
+  const encoded = lookup ? encodeJson(body, lookup) : preparation.remember(body);
   const { json: serialized, bytes } = encoded;
   // Deployment native capabilities validate text/media at preparation. Its zero
   // request fee needs no second token-price/media walk through opaque schemas.

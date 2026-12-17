@@ -26,7 +26,7 @@ Live admission and completion return narrow SQL projections rather than repeated
 transferring accepted context and encrypted request bodies. The confirmed owner
 already holds those immutable values; every publication still reads current
 generation, cancellation, retention, authority and financial state. Recovery loads
-the full persisted evidence. Provider request preparation reuses one canonical
+the full persisted evidence. Provider request preparation reuses one
 JSON encoding for its byte bound, digest and existing-format encryption.
 
 ## Ownership and entry points
@@ -54,6 +54,10 @@ JSON encoding for its byte bound, digest and existing-format encryption.
 There is one Run identity, wallet and accounting owner. Internal native/lightweight variants prevent nullable native resources from entering harness code. Immediate capacity checks share aggregate caps with queued execution but do not consult queue ordering, record scheduler turns or construct native compute. Weighted ordering remains for queued work; shared capacity does not guarantee per-mode progress during sustained saturation. Providers own wire formats; core owns authority, context, budgets and receipts.
 
 ## Provider routing
+
+Direct native chat preserves the parsed key order of `input.response_format.json_schema.schema` for JSON Schema output. Constrained generation may depend on that order. The HTTP idempotency fingerprint and prepared provider body both use `chatSchemaLookup` to encode just this subtree in caller order. The rest of the envelope retains canonical ordering. The wire encoding bypasses the canonical memo for this body, so earlier validation cannot supply a sorted schema. The byte bound, request digest and HTTP transport all use the same prepared bytes. No new database reads or retries are needed.
+
+Inline typed definitions and queued Task execution retain their existing encoding. A saved definition is unresolved during replay lookup, so a matching input schema is conservatively order-sensitive at that boundary. After upgrading, a pending request fingerprinted under the old sorted order may return a conflict. Recover the original Run by ID instead of resubmitting under a new key.
 
 OpenRouter generative inference resolves an enabled model from the shared catalog; Jev and Microsoft Decision 1 use the exact reviewed decision-only registry in `decision-models.ts`. That registry also classifies endpoint selection, metadata refresh, input reservation and chat-only parameter validation, avoiding model-name exceptions in each consumer. `prepareInference` uses `prepareOpenRouterModel` to read freshness and the selected immutable model from one snapshot. Missing/expired chat pricing triggers the existing refresh owner outside SQL, followed by a fresh selection; registered scoring models do not require chat discovery. The metadata adapter, SQL refresh claim, failure backoff and price-expiry policy remain authoritative. Fresh requests make one preparation read and no discovery request; admission still checks the exact revision and current expiry before freezing rates under its normal authorization/accounting checks. See [catalog recovery](../execution/models.md#refresh-and-caching).
 

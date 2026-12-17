@@ -38,6 +38,29 @@ The existing cache accounting policy remains: cache reads use the full input rat
 
 Run admission saves the exact selected rate card in the same transaction as the reservation and queued run. A price refresh affects subsequent admissions, including later session continuations. It cannot reprice queued or running work. Gateway settlement and interrupted-request reconciliation require the accepted snapshot; they never substitute today's prices. Public rate-card versions are derived from content rather than manually assigned environment labels.
 
+### Claude Haiku 5.5 through OpenRouter
+
+For [single-call inference](../decisions/README.md#models-and-limits), use
+`provider: "openrouter"` and `model: "anthropic/claude-haiku-5.5"`. For BYOK,
+set `billing_mode: "byok"` and `provider_connection_id` to your OpenRouter
+connection. This route supports chat inference only. Its empty `harnesses` list
+keeps it out of native agent selection.
+
+The catalog shows the higher input and output prices as ceilings. Macrofold
+freezes both tiers and the threshold from the [OpenRouter catalog](https://openrouter.ai/api/v1/models).
+The [OpenRouter pricing schema](https://openrouter.ai/openapi.json) applies the
+higher tier only when the reported prompt count **exceeds** `min_prompt_tokens`.
+With a threshold of 100,000, a 100,000-token prompt still uses the lower rates
+for both input and output.
+
+Before dispatch the budget must cover the higher rates and possible cache
+writes on the entire input. For complete usage, cached reads and writes already
+count toward prompt size. Macrofold adds one input rate for each written token,
+covering even [one-hour cache writes](https://openrouter.ai/docs/guides/best-practices/prompt-caching).
+OpenRouter can report a lower account cost. Read `billing.provider_reported_cost_usd`
+for that amount when available. BYOK consumes the request budget with zero
+Macrofold model charge. Missing usage consumes the reserved ceiling provisionally.
+
 ## Operate the catalog
 
 After applying database migrations, inspect or refresh the catalog from the deployment's configured shell:

@@ -25,6 +25,26 @@ The missing/expired OpenRouter price path now refreshes metadata during inferenc
 
 A separate October 11, 2026 local check used the integrating application's existing API key and exact BYOK OpenRouter connection with a synthetic JSON prompt. `meta/muse-spark-1.3-contributor` returned HTTP 200, a successful inference receipt and `{"ok": true}` in 3.45 seconds (2.16 seconds provider time). Reported usage was 22 input and 81 output tokens; upstream cost was $0.0000184, within the single-request $0.005 ceiling. This verifies the configured model/credential path, not the application's complete character-decision journey or hosted deployment. The live cache was already fresh; expired-cache recovery is established by the isolated regression cases above.
 
+## Claude Haiku 5.5
+
+The [OpenRouter chat change](../../projects/haiku-inference.md) passed 190 focused
+cases across catalog, gateway, decision protocol, inference billing and immediate
+inference tests. The new TypeScript SDK → API → disposable PostgreSQL test first
+reproduced `decision_model_unavailable` on the base implementation. With the
+updated policy a budget one micro-USD below the ceiling prevented dispatch.
+At the ceiling, the exact OpenRouter BYOK credential and medium effort reached
+the scripted upstream once, including replay. The fixture reported 100 prompt
+tokens including 20 cache reads and 10 writes, plus 10 output tokens. Budget use
+was 16 micro-USD with zero Macrofold model charge. Additional cases cover 99,999,
+100,000 and 100,001 prompt tokens, malformed usage, unsupported charges, version
+changes and isolation of the cached lower tier.
+
+On December 17, 2026, the public metadata adapter enabled the exact route with
+input/output ceilings of $0.50/$2.50 per million tokens and lower rates of
+$0.10/$0.50 through 100,000 prompt tokens. These prices came from free public
+discovery. The checks above do not establish paid execution, cache behavior on
+each upstream account, hosted rollout or invoice reconciliation.
+
 ## SDK and command verification
 
 All five SDKs were regenerated from OpenAPI. The model response now exposes its name and exact integer-string input/output prices; these fields previously disappeared during API response validation.

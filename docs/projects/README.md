@@ -26,6 +26,8 @@ Project documents retain proposal-specific context. Current feature behavior sta
 
 - [OpenRouter decision-model routing](decision-model-routing.md): reviewed Decision 1/Jev routing, native and typed requests, and shared billing controls.
 
+- [Claude Haiku 5.5 via OpenRouter](haiku-inference.md) covers tiered pricing and cache accounting for chat inference.
+
 - [Native Run controls](native-run-controls.md): layered question permission and durable stop-on-model-error admission/accounting.
 
 - [Resource-specific capacity](resource-capacity.md): independent execution/admission/I/O pools, production defaults, and maintenance progress.

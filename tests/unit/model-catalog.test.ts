@@ -6,6 +6,8 @@ import {
   type DiscoveredModel,
 } from '../../packages/core/src/model-policy';
 import { providerModelCatalog } from '../../packages/providers/src/model-catalog';
+import { costForUsage } from '../../packages/core/src/model-gateway';
+import { haiku } from '../fixtures/openrouter-haiku';
 
 afterEach(() => vi.unstubAllEnvs());
 const routed = (overrides: Partial<DiscoveredModel> = {}): DiscoveredModel => ({
@@ -83,6 +85,45 @@ describe('reviewed model policy', () => {
     { text: false },
   ])('disables routes with missing capabilities or unaccounted charges: %j', (overrides) => {
     expect(applyModelPolicy('openrouter', [routed(overrides)])[0].enabled).toBe(false);
+  });
+});
+
+describe('Haiku 5.5 OpenRouter prices', () => {
+  const [tier] = haiku.pricing.overrides;
+  const quote = (pricing: Record<string, unknown>) =>
+    applyModelPolicy('openrouter', [{ ...haiku, pricing }])[0];
+  it.each([
+    [99999, 10006n],
+    [100000, 10006n],
+    [100001, 50031n],
+  ] as const)('uses the reported prompt count of %i before applying the write surcharge', (input, cost) => {
+    const model = quote(haiku.pricing);
+    expect(costForUsage(model, { input, output: 10, cached: 20, cacheWrite: 10, complete: true })).toBe(cost);
+  });
+  it('versions changes to either the lower rates or threshold without enabling other routes', () => {
+    const version = rateCardVersion(quote(haiku.pricing));
+    expect(rateCardVersion(quote({ ...haiku.pricing, completion: '0.0000006' }))).not.toBe(version);
+    expect(
+      rateCardVersion(quote({ ...haiku.pricing, overrides: [{ ...tier, min_prompt_tokens: 90000 }] })),
+    ).not.toBe(version);
+    expect(applyModelPolicy('openrouter', [{ ...haiku, id: 'anthropic/other' }])[0].enabled).toBe(false);
+  });
+  it.each([
+    { input_cache_read: '0.00000011' },
+    { input_cache_write: '0.000000201' },
+    { input_cache_write_1h: '0.000000201' },
+    { overrides: [] },
+    { overrides: [tier, tier] },
+    { overrides: [{ ...tier, min_prompt_tokens: -1 }] },
+    { overrides: [{ ...tier, input_cache_write: undefined }] },
+    { overrides: [{ ...tier, input_cache_read: '0.00000051' }] },
+    { overrides: [{ ...tier, input_cache_write_1h: '0.0000011' }] },
+    { overrides: [{ ...tier, request: '0.00001' }] },
+    { overrides: [{ ...tier, utc_days: ['sunday'] }] },
+    { overrides: [{ ...tier, completion: '0.0000004' }] },
+    { overrides: [{ ...tier, completion: 'n/a' }] },
+  ])('rejects malformed or unaccounted prices %j', (invalid) => {
+    expect(quote({ ...haiku.pricing, ...invalid }).enabled).toBe(false);
   });
 });
 

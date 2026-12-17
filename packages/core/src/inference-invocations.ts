@@ -7,6 +7,7 @@ import { inferenceProtocol } from './inference-protocol';
 import { boundedRequest } from './bounded-decisions';
 import { inferenceInputBound } from './decision';
 import { emptyUsage } from './model-protocol';
+import { openRouterHaiku } from './model-policy';
 import {
   costForUsage,
   modelSettlementQuery,
@@ -154,12 +155,14 @@ function prepareInvocationBody(
         configuration.definition.question.kind === 'provider',
         encoded,
       );
+  const reserveWrites =
+    (provider === 'anthropic' && configuration.definition.question.kind === 'provider') ||
+    (provider === 'openrouter' && configuration.model === openRouterHaiku);
   const bound = costForUsage(configuration.rate_card, {
     ...emptyUsage(),
     input: inputBound,
     output: outputBound,
-    cacheWrite:
-      provider === 'anthropic' && configuration.definition.question.kind === 'provider' ? inputBound : 0,
+    cacheWrite: reserveWrites ? inputBound : 0,
   });
   return {
     id: id(),

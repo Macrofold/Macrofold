@@ -86,3 +86,5 @@ Apply migration 028 and verify the existing maintenance worker/cron. Use the [Sl
 ## Model catalog acceptance
 
 Apply migration 029 and run `pnpm models:status` in the intended environment. Verify hourly maintenance refresh across instances, provider-list entitlements, sanitized discovery failures, cache recovery after a cold start, and OpenRouter pricing/capability eligibility. Direct-provider price changes require a reviewed policy release; compare policy prices with vendor invoices before launch. Native execution acceptance still requires separately approved inference and sandbox budgets. No catalog refresh proves a complete agent journey.
+
+For [Claude Haiku 5.5](../features/execution/models.md#claude-haiku-55-through-openrouter), deploy the API and any queued inference executors together. Under an approved budget verify both prompt tiers, cache reads and writes, OpenRouter price ceilings, exact BYOK credentials and managed charges against the provider statement. Drain accepted Haiku work before rolling back to a version without tiered settlement.

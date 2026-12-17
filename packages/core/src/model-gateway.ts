@@ -200,11 +200,17 @@ function roundedCost(tokens: number, rate: string) {
   return (BigInt(Math.max(0, Math.ceil(tokens))) * BigInt(rate) + 999999n) / 1000000n;
 }
 export function costForUsage(model: Model, usage: Usage) {
+  // Reserve at the published ceiling. Only settled prompt tokens (including
+  // cache subsets once) determine the actual tier, never a byte-based bound.
+  const rates =
+    usage.complete && model.short_prompt && usage.input <= model.short_prompt.max_tokens
+      ? model.short_prompt
+      : model;
   // Published retail rates remain stable for the run; cache writes conservatively use 2× input.
   const input = usage.input + usage.cacheWrite;
   return (
-    roundedCost(input, model.input_micro_usd_per_million) +
-    roundedCost(usage.output, model.output_micro_usd_per_million)
+    roundedCost(input, rates.input_micro_usd_per_million) +
+    roundedCost(usage.output, rates.output_micro_usd_per_million)
   );
 }
 async function reserveRequest(cap: RuntimeCapability, payload: Record<string, unknown>, path: string) {

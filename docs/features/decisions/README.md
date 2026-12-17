@@ -255,6 +255,8 @@ Decision-model scores are finite numbers from zero through the last criterion in
 
 OpenRouter generative inference requires fresh discovered prices. Admission preparation attempts a bounded metadata refresh if prices are missing or expired, without requiring a worker for a direct call. If discovery fails or is already in progress, stale models remain rejected; see [refresh and recovery](../execution/models.md#refresh-and-caching). No model or credential fallback is performed.
 
+To use [Claude Haiku 5.5 through OpenRouter](../execution/models.md#claude-haiku-55-through-openrouter), bind `anthropic/claude-haiku-5.5` in `POST /v1/inferences`. Budget for the higher prompt tier and possible cache writes. The final receipt separates usage at the applicable tier from OpenRouter's reported account cost.
+
 ### Use Jev with an OpenRouter key
 
 You do not need a TypeSafe key. For managed billing, the deployment operator configures `OPENROUTER_API_KEY`; to use your own account, follow [Bring a decision-provider key](context.md#bring-a-decision-provider-key). With the definition, input and context from the first-decision example, select the OpenRouter binding in **both** the definition's allowed models and the request:

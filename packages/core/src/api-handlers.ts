@@ -768,11 +768,15 @@ const primitiveHandlers = {
     page(
       (await models(c.tx))
         .filter((m) => !c.query.get('harness') || m.harnesses.includes(c.query.get('harness')!))
-        .map((m) => ({
-          ...m,
-          billing_modes: ['managed' as const, 'byok' as const],
-          rate_card_version: rateCardVersion(m),
-        })),
+        .map((m) => {
+          // Public prices are ceilings. The version also identifies the frozen lower tier.
+          const { short_prompt: _shortPrompt, ...model } = m;
+          return {
+            ...model,
+            billing_modes: ['managed' as const, 'byok' as const],
+            rate_card_version: rateCardVersion(m),
+          };
+        }),
     ),
   getOperation: get('operations', 'operation_id'),
   getIdentity: async (c) => ({

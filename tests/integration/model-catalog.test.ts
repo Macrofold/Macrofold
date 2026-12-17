@@ -15,8 +15,10 @@ import {
 } from '../../packages/core/src/model-catalog';
 import { type DiscoveredModel, modelProviders } from '../../packages/core/src/model-policy';
 import { fixtureAccount, retireFixtureRuns } from '../fixtures/account';
+import { haiku } from '../fixtures/openrouter-haiku';
 import { Macrofold } from '../../sdk/typescript/src/index';
 import { handleApi } from '../../packages/core/src/http';
+import { saveConnection } from '../../packages/core/src/connections';
 import { credit } from '../../packages/core/src/ledger';
 import { getRun } from '../../packages/core/src/runs';
 import { advanceCloudRun } from '../../packages/core/src/cloud-engine';
@@ -317,6 +319,117 @@ it.each(['missing', 'expired', 'failed'] as const)(
     }
   },
 );
+
+it('keeps the cached Haiku tier isolated from caller projections', async () => {
+  config.execution = 'docker';
+  await refreshModelCatalog(async () => [haiku], ['openrouter']);
+  const selection = await selectedModel(pool, haiku.id, 'openrouter');
+  if (!selection?.model.short_prompt) throw new Error('Expected a tiered Haiku quote.');
+  selection.model.short_prompt.input_micro_usd_per_million = '1';
+  expect((await selectedModel(pool, haiku.id, 'openrouter'))?.model.short_prompt).toMatchObject({
+    input_micro_usd_per_million: '100000',
+  });
+});
+
+it('reserves the Haiku 5.5 ceiling but settles short OpenRouter BYOK prompts at their own tier', async () => {
+  const { p, key } = await fixtureAccount('Haiku inference');
+  const client = new Macrofold({
+    apiKey: key,
+    baseURL: config.origin,
+    retries: 0,
+    fetch: async (url, init) => handleApi(new Request(url, init)),
+  });
+  const connection = await transaction(p.organizationId, (tx) =>
+    saveConnection(tx, p, {
+      name: 'Haiku fixture',
+      kind: 'model',
+      provider: 'openrouter',
+      auth_method: 'api_key',
+      secret: 'fixture-byok',
+    }),
+  );
+  const model = haiku.id;
+  await refreshModelCatalog(async () => [haiku], ['openrouter']);
+  Object.assign(config, { execution: 'docker', orchestration: 'poller', allowPaid: true });
+  const listing = (await client.models.list()).data.find((route) => route.id === model);
+  expect(listing).toMatchObject({
+    enabled: true,
+    harnesses: [],
+    input_micro_usd_per_million: '500000',
+    output_micro_usd_per_million: '2500000',
+  });
+  expect(listing).not.toHaveProperty('short_prompt');
+  vi.stubEnv('OPENROUTER_API_KEY', 'fixture-managed');
+  const input = { messages: [{ role: 'user', content: 'Synthetic prompt' }], max_tokens: 32 };
+  const reasoning = { effort: 'medium' } as const;
+  const expectedBody = {
+    ...input,
+    model,
+    reasoning,
+    provider: { allow_fallbacks: false, max_price: { prompt: 0.5, completion: 2.5, request: 0 } },
+  };
+  const inference = vi.fn<typeof fetch>(async (url, init) => {
+    expect(String(url)).toBe('https://openrouter.ai/api/v1/chat/completions');
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer fixture-byok');
+    expect(JSON.parse(String(init?.body))).toEqual(expectedBody);
+    return Response.json({
+      model,
+      choices: [{ index: 0, message: { role: 'assistant', content: 'Done' }, finish_reason: 'stop' }],
+      usage: {
+        prompt_tokens: 100,
+        completion_tokens: 10,
+        prompt_tokens_details: { cached_tokens: 20, cache_write_tokens: 10 },
+        cost: 0.00001345,
+      },
+    });
+  });
+  vi.stubGlobal('fetch', inference);
+  const submit = (budget: number, idempotencyKey = id()) =>
+    client.inferences.create(
+      {
+        model_binding: {
+          provider: 'openrouter',
+          model,
+          billing_mode: 'byok',
+          provider_connection_id: connection.id,
+        },
+        input,
+        model_parameters: { reasoning },
+        limits: { max_cost_micro_usd: String(budget), max_output_tokens: 32, timeout_seconds: 20 },
+      },
+      { idempotencyKey },
+    );
+  // Long-tier input with cache writes costs 1 micro-USD per token at most.
+  const ceiling = Buffer.byteLength(JSON.stringify(expectedBody)) + 1024 + 32 * 2.5;
+  try {
+    await expect(submit(ceiling - 1)).rejects.toMatchObject({ status: 402, code: 'run_budget_exhausted' });
+    expect(inference).not.toHaveBeenCalled();
+    const requestKey = id();
+    const result = await submit(ceiling, requestKey);
+    expect(result.status).toBe('succeeded');
+    expect(result.result?.inference).toMatchObject({
+      outcome: 'value',
+      usage: {
+        input_tokens: '100',
+        output_tokens: '10',
+        cached_input_tokens: '20',
+        cache_write_input_tokens: '10',
+      },
+      billing: {
+        billing_mode: 'byok',
+        charged_micro_usd: '0',
+        reserved_micro_usd: String(ceiling),
+        budget_cost_micro_usd: '16',
+        provider_reported_cost_usd: 0.00001345,
+        provisional: false,
+      },
+    });
+    expect((await submit(ceiling, requestKey)).run_id).toBe(result.run_id);
+    expect(inference).toHaveBeenCalledTimes(1);
+  } finally {
+    await retireFixtureRuns(p.organizationId);
+  }
+});
 
 it('freezes admitted prices through refresh, gateway settlement, cancellation, and persistence', async () => {
   const account = await fixtureAccount('Catalog prices');

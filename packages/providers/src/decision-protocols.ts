@@ -15,6 +15,7 @@ import { emptyUsage, type ModelUsage } from '../../core/src/model-protocol';
 import { openRouterPriceCeiling } from './openrouter-pricing';
 import { validateModelParameters } from '../../core/src/model-parameters';
 import { decisionOnlyModel } from '../../core/src/decision-models';
+import { openRouterHaiku } from '../../core/src/model-policy';
 
 import { nativeInferenceBody } from './native-inference';
 import { reportedCost } from './reported-cost';
@@ -38,6 +39,7 @@ const nativeSystemOneSchema = response.extend({ answers: objectSchema });
 const suppliedUsageSchema = z.object({ usage: z.unknown().optional() });
 const independentUsageSchema = z.object({ usage: objectSchema.nullish() });
 const cachedTokensSchema = z.object({ cached_tokens: count.optional() }).nullish();
+const cacheWritesSchema = z.object({ cache_write_tokens: count.optional() }).nullish();
 const chatResponseSchema = z.object({
   id: z.string().optional(),
   model: z.string().optional(),
@@ -189,7 +191,7 @@ async function invoke(
         providerError: extractProviderError(raw, upstream.status, [secret], plainText),
         httpStatus: upstream.status,
         ...responseIdentity(raw, headerRequestId),
-        usage: independentUsage(raw, chat, provider),
+        usage: independentUsage(raw, chat, provider, body.model),
         complete,
         completedAt,
         completedAtMonotonicMs,
@@ -249,7 +251,7 @@ async function invoke(
     providerError: streamed?.providerError ?? extractProviderError(raw, upstream.status, [secret]),
     httpStatus: upstream.status,
     ...responseIdentity(raw, headerRequestId),
-    usage: independentUsage(raw, chat, provider),
+    usage: independentUsage(raw, chat, provider, body.model),
     complete: !streamed?.incomplete,
     completedAt,
     completedAtMonotonicMs,
@@ -530,7 +532,7 @@ export function decisionProtocol(provider: string, model?: string): DecisionProt
 
 /** Usage has its own trust boundary: a malformed answer must not discard valid
  * billing facts, and one invalid count must not manufacture a complete record. */
-export function independentUsage(raw: unknown, chat: boolean, provider: string) {
+export function independentUsage(raw: unknown, chat: boolean, provider: string, model?: unknown) {
   const parsed = independentUsageSchema.safeParse(raw);
   const u = parsed.success ? parsed.data.usage : undefined;
   const costs = provider === 'openrouter' ? reportedCost(u) : {};
@@ -542,15 +544,25 @@ export function independentUsage(raw: unknown, chat: boolean, provider: string) 
   };
   let cached: number | undefined;
   let cacheWrite: number | undefined;
+  const baseInput = token(chat ? 'prompt_tokens' : 'input_tokens');
   if (chat) {
     const details = cachedTokensSchema.safeParse(u.prompt_tokens_details);
     cached = details.success ? (details.data?.cached_tokens ?? 0) : undefined;
     cacheWrite = 0;
+    if (provider === 'openrouter' && model === openRouterHaiku) {
+      // OpenRouter already includes both subsets in prompt_tokens. Keep a
+      // malformed write count unknown rather than silently charging zero.
+      const writes = cacheWritesSchema.safeParse(u.prompt_tokens_details);
+      cacheWrite = writes.success ? (writes.data?.cache_write_tokens ?? 0) : undefined;
+      if (baseInput !== undefined && (cached ?? 0) + (cacheWrite ?? 0) > baseInput) {
+        cached = undefined;
+        cacheWrite = undefined;
+      }
+    }
   } else {
     cached = token('cache_read_input_tokens', true);
     cacheWrite = token('cache_creation_input_tokens', true);
   }
-  const baseInput = token(chat ? 'prompt_tokens' : 'input_tokens');
   let input = baseInput;
   if (!chat)
     input =

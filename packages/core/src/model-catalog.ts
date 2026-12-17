@@ -44,6 +44,7 @@ function available(model: Model, row?: Pick<CatalogVersion, 'provider' | 'fetche
   return {
     ...model,
     harnesses: [...model.harnesses],
+    ...(model.short_prompt && { short_prompt: { ...model.short_prompt } }),
     enabled: model.enabled && !(row?.provider === 'openrouter' && pricesExpired(row)),
   };
 }

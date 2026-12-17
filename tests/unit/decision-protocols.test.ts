@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { decisionExample } from '../../examples/decisions/contracts';
+import { haiku } from '../fixtures/openrouter-haiku';
 import { decisionProtocol } from '../../packages/providers/src/decision-protocols';
 import { validateContext, schemaValidator, digest } from '../../packages/core/src/explicit-context';
 import {
@@ -96,6 +97,27 @@ it.each([-0.1, 1.1])('rejects invalid provider confidence %s', async (confidence
   await expect(
     decisionProtocol('typesafe').invoke({}, 'fixture', AbortSignal.timeout(1000)),
   ).rejects.toThrow();
+});
+it.each([-1, '5', 81])('keeps malformed Haiku write counts %j provisional', async (cache_write_tokens) => {
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      usage: {
+        prompt_tokens: 100,
+        completion_tokens: 10,
+        prompt_tokens_details: { cached_tokens: 20, cache_write_tokens },
+      },
+    }),
+  );
+  await expect(
+    decisionProtocol('openrouter', haiku.id).invoke(
+      { model: haiku.id },
+      'fixture',
+      AbortSignal.timeout(1000),
+    ),
+  ).rejects.toMatchObject({
+    code: 'invalid_provider_usage',
+    evidence: { usage: { input: 100, output: 10, complete: false, known: { cacheWrite: false } } },
+  });
 });
 it('keeps refusal, malformed output, and missing usage distinct', async () => {
   vi.stubGlobal('fetch', async () => Response.json({ stop_reason: 'refusal', content: [] }));
